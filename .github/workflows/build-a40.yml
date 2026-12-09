@@ -1,0 +1,74 @@
+name: Build Eureka R15-Next (Galaxy A40)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-a40:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout Eureka R15-Next
+        uses: actions/checkout@v4
+        with:
+          ref: R15-Next
+          fetch-depth: 1
+
+      - name: Install Build Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential cpio curl flex libelf-dev libssl-dev python3 tar xz-utils zip
+
+      - name: Download ZyC Clang 16
+        run: |
+          mkdir -p "$HOME/clang"
+          curl -L "https://github.com/ZyCromerZ/Clang/releases/download/16.0.6-20260807-release/Clang-16.0.6-20260807.tar.gz" -o /tmp/clang.tar.gz
+          tar -xzf /tmp/clang.tar.gz -C "$HOME/clang"
+          rm -f /tmp/clang.tar.gz
+
+      - name: Configure Kernel (Strip KSU/SuSFS, Enable FolkPatch)
+        run: |
+          export PATH="$HOME/clang/bin:$PATH"
+          export ARCH=arm64
+          export SUBARCH=arm64
+
+          DEFCONFIG=$(basename "$(ls arch/arm64/configs/*a40*defconfig | head -n 1)")
+          echo "Using defconfig: $DEFCONFIG"
+          make O=out ARCH=arm64 "$DEFCONFIG"
+
+          ./scripts/config --file out/.config \
+            -d KSU \
+            -d KSU_SUSFS \
+            -e KALLSYMS \
+            -e KALLSYMS_ALL \
+            -e OVERLAY_FS
+          make O=out ARCH=arm64 olddefconfig
+
+          echo "=== Active KSU / FolkPatch Configs ==="
+          grep -E "CONFIG_(KSU|KALLSYMS|OVERLAY_FS)" out/.config || true
+
+      - name: Compile Kernel Image
+        run: |
+          export PATH="$HOME/clang/bin:$PATH"
+          export ARCH=arm64
+          export SUBARCH=arm64
+
+          make -j"$(nproc --all)" O=out ARCH=arm64 \
+            CC=clang \
+            LLVM=1 \
+            LLVM_IAS=1 \
+            CROSS_COMPILE=aarch64-linux-gnu- \
+            CROSS_COMPILE_ARM32=arm-linux-gnueabi-
+
+      - name: Collect Build Outputs
+        run: |
+          mkdir -p artifacts
+          cp out/arch/arm64/boot/Image artifacts/
+          cp out/arch/arm64/boot/dtb*.img artifacts/ 2>/dev/null || true
+          cp out/.config artifacts/config.txt
+
+      - name: Upload Kernel Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Eureka-R15-Next-A40-FolkPatch
+          path: artifacts/
+          if-no-files-found: error
