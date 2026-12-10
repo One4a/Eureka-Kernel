@@ -16,46 +16,28 @@ jobs:
       - name: Install Build Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison build-essential cpio curl flex libelf-dev libssl-dev python3 tar xz-utils zip
+          sudo apt-get install -y bc bison build-essential cpio curl flex gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi libelf-dev libssl-dev python3 python-is-python3 tar xz-utils zip
 
-      - name: Download ZyC Clang 16
+      - name: Download ZyC Clang 14.0.6
         run: |
           mkdir -p "$HOME/clang"
-          curl -L "https://github.com/ZyCromerZ/Clang/releases/download/16.0.6-20260807-release/Clang-16.0.6-20260807.tar.gz" -o /tmp/clang.tar.gz
+          curl -fL "https://github.com/ZyCromerZ/Clang/releases/download/14.0.6-20261022-release/Clang-14.0.6-20261022.tar.gz" -o /tmp/clang.tar.gz
           tar -xzf /tmp/clang.tar.gz -C "$HOME/clang"
           rm -f /tmp/clang.tar.gz
 
-      - name: Configure Kernel (Strip KSU/SuSFS, Enable FolkPatch)
+      - name: Configure and Compile Galaxy A40 Kernel
         run: |
           export PATH="$HOME/clang/bin:$PATH"
           export ARCH=arm64
           export SUBARCH=arm64
 
-          DEFCONFIG=$(basename "$(ls arch/arm64/configs/*a40*defconfig | head -n 1)")
-          echo "Using defconfig: $DEFCONFIG"
-          make O=out ARCH=arm64 "$DEFCONFIG"
-
-          ./scripts/config --file out/.config \
-            -d KSU \
-            -d KSU_SUSFS \
-            -e KALLSYMS \
-            -e KALLSYMS_ALL \
-            -e OVERLAY_FS
-          make O=out ARCH=arm64 olddefconfig
-
-          echo "=== Active KSU / FolkPatch Configs ==="
-          grep -E "CONFIG_(KSU|KALLSYMS|OVERLAY_FS)" out/.config || true
-
-      - name: Compile Kernel Image
-        run: |
-          export PATH="$HOME/clang/bin:$PATH"
-          export ARCH=arm64
-          export SUBARCH=arm64
+          make O=out ARCH=arm64 exynos7885-a40_defconfig
+          echo "=== Verified FolkPatch / KSU Configs ==="
+          grep -E "CONFIG_(KSU|DEBUG_KERNEL|KALLSYMS|OVERLAY_FS|RANDOMIZE_BASE)" out/.config || true
 
           make -j"$(nproc --all)" O=out ARCH=arm64 \
             CC=clang \
-            LLVM=1 \
-            LLVM_IAS=1 \
+            CLANG_TRIPLE=aarch64-linux-gnu- \
             CROSS_COMPILE=aarch64-linux-gnu- \
             CROSS_COMPILE_ARM32=arm-linux-gnueabi-
 
