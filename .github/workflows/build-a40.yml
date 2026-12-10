@@ -31,11 +31,11 @@ jobs:
           export ARCH=arm64
           export SUBARCH=arm64
 
-          make O=out ARCH=arm64 exynos7885-a40_defconfig
+          make O=out ARCH=arm64 ANDROID_MAJOR_VERSION=r PLATFORM_VERSION=11 exynos7885-a40_defconfig
           echo "=== Verified FolkPatch / KSU Configs ==="
           grep -E "CONFIG_(KSU|DEBUG_KERNEL|KALLSYMS|OVERLAY_FS|RANDOMIZE_BASE)" out/.config || true
 
-          make -j"$(nproc --all)" O=out ARCH=arm64 \
+          make -j"$(nproc --all)" O=out ARCH=arm64 ANDROID_MAJOR_VERSION=r PLATFORM_VERSION=11 \
             CC=clang \
             LD=ld.lld \
             AR=llvm-ar \
